@@ -20,6 +20,8 @@ Options:
                     augmentation blocks (default: off)
   --ignore <glob>   Skip files matching this glob (repeatable), e.g.
                     --ignore '**/non-core/blaze/**'
+  --tsconfig <path> Use this tsconfig's baseUrl/paths for module resolution
+                    (needed to match augmentation across path-aliased modules)
   --json            Emit machine-readable JSON instead of a human report
   --verbose         Show all unrecognized assertions / extra diagnostics
   -h, --help        Show this message
@@ -49,6 +51,7 @@ async function main() {
         min: { type: "string", default: "100" },
         augmentation: { type: "boolean", default: false },
         ignore: { type: "string", multiple: true, default: [] },
+        tsconfig: { type: "string" },
         json: { type: "boolean", default: false },
         verbose: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
@@ -88,6 +91,7 @@ async function main() {
   const { pairs, orphans } = evaluateTypes(root, {
     includeAugmentation: values.augmentation,
     ignore: values.ignore,
+    tsconfig: values.tsconfig,
   });
 
   if (values.json) {

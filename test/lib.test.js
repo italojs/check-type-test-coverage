@@ -115,4 +115,17 @@ describe("evaluateTypes", () => {
     assert.ok(findPair(withIgnore.pairs, "keep.d.ts"), "keep.d.ts still discovered");
     assert.equal(findPair(withIgnore.pairs, "skip.d.ts"), undefined, "vendor/skip.d.ts ignored");
   });
+
+  test("--tsconfig applies paths so aliased imports resolve", () => {
+    const dir = path.join(FIXTURES, "tsconfig-paths");
+
+    // Without the tsconfig, the alias "pkg/thing" does not resolve, so the
+    // assertion can't be attributed to the declaration.
+    const without = evaluateTypes(dir);
+    assert.equal(findPair(without.pairs, "thing.d.ts").result.percent, 0);
+
+    // With it, the alias resolves to thing.d.ts and the declaration is covered.
+    const withTs = evaluateTypes(dir, { tsconfig: path.join(dir, "tsconfig.json") });
+    assert.equal(findPair(withTs.pairs, "thing.d.ts").result.percent, 100);
+  });
 });

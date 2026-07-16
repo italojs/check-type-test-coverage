@@ -8,6 +8,7 @@
 // A single Program for all pairs is much faster than creating one per pair —
 // TypeScript's lib files (lib.es*.d.ts) only get parsed once.
 
+import path from "node:path";
 import ts from "typescript";
 
 import { collectDeclarations, collectAssertions } from "./tsAnalyze.js";
@@ -88,23 +89,47 @@ function evaluateUntested(program, checker, dtsPath, includeAugmentation) {
   return computeCoverage(declarations, new Set(), []);
 }
 
+// Pulls `baseUrl` + `paths` out of a tsconfig so bare module specifiers
+// (e.g. `import { Meteor } from "meteor/meteor"`) resolve the same way the
+// project's own `tsc` resolves them. Without this, augmentation of another
+// package's module can't be matched, since the ambient `declare module` and
+// the target module wouldn't line up. `paths` are resolved relative to the
+// tsconfig's directory when it declares no `baseUrl`.
+function resolutionFromTsconfig(tsconfigPath) {
+  const resolved = path.resolve(tsconfigPath);
+  const read = ts.readConfigFile(resolved, ts.sys.readFile);
+  if (read.error) {
+    const msg = ts.flattenDiagnosticMessageText(read.error.messageText, "\n");
+    throw new Error(`Failed to read tsconfig "${tsconfigPath}": ${msg}`);
+  }
+  const configDir = path.dirname(resolved);
+  const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, configDir);
+  return { baseUrl: parsed.options.baseUrl || configDir, paths: parsed.options.paths };
+}
+
 // Walk `root`, discover pairs, then evaluate them all in a single Program.
 // `options.includeAugmentation` counts declarations added via `declare module`
 // augmentation blocks (off by default for backwards compatibility).
 // `options.ignore` is a list of globs whose matching files are skipped
 // (e.g. vendored or submodule `.d.ts`).
+// `options.tsconfig` is a tsconfig path whose baseUrl/paths are used for module
+// resolution (needed to match augmentation across path-aliased modules).
 export function evaluateTypes(root, options = {}) {
-  const { includeAugmentation = false, ignore = [] } = options;
+  const { includeAugmentation = false, ignore = [], tsconfig = null } = options;
   const { pairs, orphans, untested } = discoverPairs(root, ignore);
   if (pairs.length === 0 && untested.length === 0) {
     return { pairs: [], orphans };
   }
 
+  const compilerOptions = tsconfig
+    ? { ...COMPILER_OPTIONS, ...resolutionFromTsconfig(tsconfig) }
+    : COMPILER_OPTIONS;
+
   // Flatten every pair's paths into the Program root set — this is what makes
   // symbol identity work across pairs. Untested .d.ts files are included so
   // their declarations are parsed the same way.
   const rootNames = [...pairs.flatMap((p) => [p.dts, p.test]), ...untested];
-  const program = ts.createProgram(rootNames, COMPILER_OPTIONS);
+  const program = ts.createProgram(rootNames, compilerOptions);
   const checker = program.getTypeChecker();
 
   const evaluated = [];
