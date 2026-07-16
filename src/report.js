@@ -4,7 +4,7 @@
 // thresholds stay consistent across the whole CLI.
 
 import { styleText } from "node:util";
-import { relOrAbs, colorize } from "./utils.js";
+import { relOrAbs, colorize, displayPercent } from "./utils.js";
 
 // Fold per-pair results into overall totals. Exposed so the CLI's JSON mode
 // can reuse the exact same math without going through the text renderer.
@@ -15,8 +15,9 @@ export function aggregateTotals(pairs) {
     totalDecls += result.total;
     totalCovered += result.covered.length;
   }
-  // No declarations across any pair → 100% (nothing to miss).
-  const percent = totalDecls === 0 ? 100 : Math.round((totalCovered / totalDecls) * 100);
+  // No declarations across any pair → 100% (nothing to miss). Never round up
+  // to a misleading 100% when something is uncovered.
+  const percent = displayPercent(totalCovered, totalDecls);
   return { totalDecls, totalCovered, percent };
 }
 

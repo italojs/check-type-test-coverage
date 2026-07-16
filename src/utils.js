@@ -19,6 +19,14 @@ export function relOrAbs(p) {
   return rel.startsWith("..") ? p : rel;
 }
 
+// Coverage percentage for display. Returns 100 only when everything is
+// covered — otherwise it rounds but caps at 99, so a near-miss like 240/241
+// never renders as a misleading "100%".
+export function displayPercent(covered, total) {
+  if (total === 0 || covered >= total) return 100;
+  return Math.min(99, Math.round((covered / total) * 100));
+}
+
 // Centralized color thresholds so every line of the report uses the same
 // rules: 100% = green, >=50% = yellow, below that = red.
 //

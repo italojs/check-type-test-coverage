@@ -40,6 +40,14 @@ function emitJson(payload) {
   process.stdout.write(JSON.stringify(payload, null, 2) + "\n");
 }
 
+// Gate on the *exact* coverage ratio, not the rounded display percent.
+// Otherwise e.g. 240/241 rounds to 100% and a `--min 100` gate would pass
+// even though a declaration is uncovered.
+function meetsThreshold(totalCovered, totalDecls, minCoverage) {
+  if (totalDecls === 0) return true;
+  return (totalCovered / totalDecls) * 100 >= minCoverage;
+}
+
 async function main() {
   let values, positionals;
 
@@ -104,11 +112,11 @@ async function main() {
       totalDecls,
     });
 
-    process.exitCode = percent >= minCoverage ? 0 : 1;
+    process.exitCode = meetsThreshold(totalCovered, totalDecls, minCoverage) ? 0 : 1;
     return;
   }
 
-  const { text, percent } = renderAggregateReport({
+  const { text, totalCovered, totalDecls } = renderAggregateReport({
     cwd: root,
     pairs,
     orphans,
@@ -117,7 +125,7 @@ async function main() {
 
   process.stdout.write(text);
   // Exit 1 when coverage is below --min — lets CI gate on this threshold.
-  process.exitCode = percent >= minCoverage ? 0 : 1;
+  process.exitCode = meetsThreshold(totalCovered, totalDecls, minCoverage) ? 0 : 1;
 }
 
 await main();

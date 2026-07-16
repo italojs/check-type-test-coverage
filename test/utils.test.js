@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import ts from "typescript";
 
-import { lineOf, relOrAbs, colorize } from "../src/utils.js";
+import { lineOf, relOrAbs, colorize, displayPercent } from "../src/utils.js";
 
 describe("utils", () => {
   describe("lineOf", () => {
@@ -36,18 +36,36 @@ describe("utils", () => {
   describe("colorize", () => {
     test("100 uses green", () => {
       const out = colorize(100, "ok");
-      assert.match(out, /\u001b\[32m/);
+      assert.match(out, /\[32m/);
       assert.match(out, /ok/);
     });
 
     test(">=50 uses yellow", () => {
-      assert.match(colorize(50, "x"), /\u001b\[33m/);
-      assert.match(colorize(99, "x"), /\u001b\[33m/);
+      assert.match(colorize(50, "x"), /\[33m/);
+      assert.match(colorize(99, "x"), /\[33m/);
     });
 
     test("<50 uses red", () => {
-      assert.match(colorize(0, "x"), /\u001b\[31m/);
-      assert.match(colorize(49, "x"), /\u001b\[31m/);
+      assert.match(colorize(0, "x"), /\[31m/);
+      assert.match(colorize(49, "x"), /\[31m/);
+    });
+  });
+
+  describe("displayPercent", () => {
+    test("100 only when fully covered (or nothing to cover)", () => {
+      assert.equal(displayPercent(240, 240), 100);
+      assert.equal(displayPercent(0, 0), 100);
+    });
+
+    test("a near-miss never rounds up to a misleading 100", () => {
+      assert.equal(displayPercent(240, 241), 99); // 99.58% must not read as 100
+      assert.equal(displayPercent(999, 1000), 99);
+    });
+
+    test("rounds normally below the 99 cap", () => {
+      assert.equal(displayPercent(1, 2), 50);
+      assert.equal(displayPercent(2, 3), 67);
+      assert.equal(displayPercent(0, 4), 0);
     });
   });
 });

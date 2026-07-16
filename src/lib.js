@@ -13,6 +13,7 @@ import ts from "typescript";
 
 import { collectDeclarations, collectAssertions } from "./tsAnalyze.js";
 import { discoverPairs } from "./files.js";
+import { displayPercent } from "./utils.js";
 
 // Strict + noEmit: we only want the type checker, not JS output.
 // types: [] prevents auto-inclusion of @types/* which would otherwise pull in
@@ -52,8 +53,9 @@ function computeCoverage(declarations, covered, unrecognized) {
   }
 
   const total = all.length;
-  // Empty .d.ts → 100%. No declarations means nothing to miss.
-  const percent = total === 0 ? 100 : Math.round((coveredList.length / total) * 100);
+  // Empty .d.ts → 100%. No declarations means nothing to miss. Never round up
+  // to a misleading 100% when a declaration is actually uncovered.
+  const percent = displayPercent(coveredList.length, total);
 
   return {
     covered: coveredList,
