@@ -67,30 +67,35 @@ function computeCoverage(declarations, covered, unrecognized) {
 // Runs coverage for one (dts, test) pair using an already-built program.
 // Returns null if either source file failed to load (shouldn't happen in walk
 // mode since we passed both paths as root names, but we guard anyway).
-function evaluatePair(program, checker, dtsPath, testPath) {
+function evaluatePair(program, checker, dtsPath, testPath, includeAugmentation) {
   const dtsSource = program.getSourceFile(dtsPath);
   const testSource = program.getSourceFile(testPath);
   /* node:coverage ignore next */
   if (!dtsSource || !testSource) return null;
 
-  const declarations = collectDeclarations(dtsSource, checker);
+  const declarations = collectDeclarations(dtsSource, checker, includeAugmentation);
   const { covered, unrecognized } = collectAssertions(testSource, checker, declarations);
   return computeCoverage(declarations, covered, unrecognized);
 }
 
 // Coverage for a .d.ts without a matching test file: every declaration is
 // uncovered, so the percent is 0 (or 100 if the file declares nothing).
-function evaluateUntested(program, checker, dtsPath) {
+function evaluateUntested(program, checker, dtsPath, includeAugmentation) {
   const dtsSource = program.getSourceFile(dtsPath);
   /* node:coverage ignore next */
   if (!dtsSource) return null;
-  const declarations = collectDeclarations(dtsSource, checker);
+  const declarations = collectDeclarations(dtsSource, checker, includeAugmentation);
   return computeCoverage(declarations, new Set(), []);
 }
 
 // Walk `root`, discover pairs, then evaluate them all in a single Program.
-export function evaluateTypes(root) {
-  const { pairs, orphans, untested } = discoverPairs(root);
+// `options.includeAugmentation` counts declarations added via `declare module`
+// augmentation blocks (off by default for backwards compatibility).
+// `options.ignore` is a list of globs whose matching files are skipped
+// (e.g. vendored or submodule `.d.ts`).
+export function evaluateTypes(root, options = {}) {
+  const { includeAugmentation = false, ignore = [] } = options;
+  const { pairs, orphans, untested } = discoverPairs(root, ignore);
   if (pairs.length === 0 && untested.length === 0) {
     return { pairs: [], orphans };
   }
@@ -104,11 +109,11 @@ export function evaluateTypes(root) {
 
   const evaluated = [];
   for (const { dts, test } of pairs) {
-    const result = evaluatePair(program, checker, dts, test);
+    const result = evaluatePair(program, checker, dts, test, includeAugmentation);
     if (result) evaluated.push({ dts, test, result });
   }
   for (const dts of untested) {
-    const result = evaluateUntested(program, checker, dts);
+    const result = evaluateUntested(program, checker, dts, includeAugmentation);
     if (result) evaluated.push({ dts, test: null, result });
   }
 

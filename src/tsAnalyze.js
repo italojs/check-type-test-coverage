@@ -23,25 +23,64 @@ function resolveAlias(checker, symbol) {
   return sym;
 }
 
-export function collectDeclarations(sourceFile, checker) {
+export function collectDeclarations(sourceFile, checker, includeAugmentation = false) {
   const out = new Map();
-  
+
   const add = (sym, nameText, kind, lineNode) => {
     /* node:coverage ignore next */
     if (!sym) return;
     const resolved = resolveAlias(checker, sym);
     if (!out.has(resolved)) {
-      out.set(resolved, { 
-        symbol: resolved, 
-        name: nameText, 
-        kind, 
-        line: lineOf(sourceFile, lineNode) 
+      out.set(resolved, {
+        symbol: resolved,
+        name: nameText,
+        kind,
+        line: lineOf(sourceFile, lineNode)
       });
+    }
+  };
+
+  // Members contributed by a `declare module "..."` augmentation block. The
+  // wrapping namespace (e.g. `namespace Meteor`) is the pre-existing target, so
+  // we descend through it without counting it and record each leaf member it
+  // adds. Ambient members carry no explicit `export` modifier, so we count by
+  // kind regardless of modifiers.
+  const collectAugmented = (statements) => {
+    for (const stmt of statements) {
+      if (ts.isModuleDeclaration(stmt) && stmt.body) {
+        if (stmt.body.statements) collectAugmented(stmt.body.statements);
+        else if (stmt.body.kind === ts.SyntaxKind.ModuleDeclaration) collectAugmented([stmt.body]);
+      } else if (ts.isVariableStatement(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name)) {
+            add(checker.getSymbolAtLocation(decl.name), decl.name.getText(sourceFile), "augmentation", stmt);
+          }
+        }
+      } else {
+        const kind = NAMED_DECLARATION_KINDS[stmt.kind];
+        if (kind && stmt.name && ts.isIdentifier(stmt.name)) {
+          add(checker.getSymbolAtLocation(stmt.name), stmt.name.getText(sourceFile), "augmentation", stmt);
+        }
+      }
     }
   };
 
   const processStatements = (statements) => {
     for (const stmt of statements) {
+      // Module augmentation: `declare module "pkg" { ... }`. The block itself
+      // carries no `export` modifier, but the members it adds ARE public
+      // surface the package contributes — count them when opted in.
+      if (
+        includeAugmentation &&
+        ts.isModuleDeclaration(stmt) &&
+        stmt.name &&
+        ts.isStringLiteral(stmt.name) &&
+        stmt.body &&
+        stmt.body.statements
+      ) {
+        collectAugmented(stmt.body.statements);
+        continue;
+      }
       if (ts.isExportDeclaration(stmt)) {
         if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
           for (const el of stmt.exportClause.elements) {

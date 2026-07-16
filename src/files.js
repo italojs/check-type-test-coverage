@@ -14,30 +14,38 @@ function excludeSkipped(p) {
   return path.normalize(p).split(path.sep).some((part) => SKIP_DIRS.includes(part));
 }
 
+// True when `relPath` (the full path relative to the walk root) matches any
+// user-supplied ignore glob, e.g. `**/non-core/blaze/**`. Applied to globSync's
+// *result* paths — not its `exclude` predicate, which only sees per-level
+// basenames and can't match multi-segment globs. Uses Node's path.matchesGlob.
+function matchesIgnore(relPath, ignore) {
+  return ignore.some((glob) => path.matchesGlob(relPath, glob));
+}
+
 // Uses Node.js native fs.globSync (stable since v22).
 // Returns sorted paths so the report is deterministic.
-function findTestFiles(root) {
+function findTestFiles(root, ignore) {
   return fs.globSync("**/*.test-d.ts", {
     cwd: root,
     exclude: excludeSkipped,
-  }).map((p) => path.join(root, p)).sort();
+  }).filter((p) => !matchesIgnore(p, ignore)).map((p) => path.join(root, p)).sort();
 }
 
 // Find every *.d.ts under `root`, excluding the *.test-d.ts files themselves.
-function findDtsFiles(root) {
+function findDtsFiles(root, ignore) {
   return fs.globSync("**/*.d.ts", {
     cwd: root,
     exclude: (p) => excludeSkipped(p) || p.endsWith(".test-d.ts"),
-  }).map((p) => path.join(root, p)).sort();
+  }).filter((p) => !matchesIgnore(p, ignore)).map((p) => path.join(root, p)).sort();
 }
 
 // Split discovered files into:
 //   - pairs: test + matching dts
 //   - orphans: tests with no sibling dts (usually a layout mistake)
 //   - untested: dts with no sibling test (counted as 0% in the report)
-export function discoverPairs(root) {
-  const tests = findTestFiles(root);
-  const dtsFiles = findDtsFiles(root);
+export function discoverPairs(root, ignore = []) {
+  const tests = findTestFiles(root, ignore);
+  const dtsFiles = findDtsFiles(root, ignore);
   const dtsSet = new Set(dtsFiles);
   const testedDts = new Set();
 

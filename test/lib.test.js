@@ -80,4 +80,39 @@ describe("evaluateTypes", () => {
     assert.equal(result.uncovered.length, 2);
     assert.equal(result.percent, 0);
   });
+
+  test("module augmentation is ignored by default (a free 100%)", () => {
+    const { pairs } = evaluateTypes(path.join(FIXTURES, "augmentation"));
+    const pair = findPair(pairs, "aug.d.ts");
+    assert.ok(pair, "augmentation pair should be discovered");
+    // No top-level exports → nothing counted → passes with no test at all.
+    assert.equal(pair.result.total, 0);
+    assert.equal(pair.result.percent, 100);
+  });
+
+  test("--augmentation counts members added via `declare module`", () => {
+    const { pairs } = evaluateTypes(path.join(FIXTURES, "augmentation"), {
+      includeAugmentation: true,
+    });
+    const pair = findPair(pairs, "aug.d.ts");
+    assert.ok(pair, "augmentation pair should be discovered");
+    // The two augmented members are now counted; the wrapping `Host` namespace
+    // is descended into, not counted itself. No test file → all uncovered.
+    assert.equal(pair.result.total, 2);
+    assert.equal(pair.result.percent, 0);
+    const names = pair.result.uncovered.map((d) => d.name).sort();
+    assert.deepEqual(names, ["added", "version"]);
+  });
+
+  test("ignore globs skip matching files", () => {
+    const withoutIgnore = evaluateTypes(path.join(FIXTURES, "ignore"));
+    assert.ok(findPair(withoutIgnore.pairs, "keep.d.ts"));
+    assert.ok(findPair(withoutIgnore.pairs, "skip.d.ts"), "skip.d.ts present without ignore");
+
+    const withIgnore = evaluateTypes(path.join(FIXTURES, "ignore"), {
+      ignore: ["**/vendor/**"],
+    });
+    assert.ok(findPair(withIgnore.pairs, "keep.d.ts"), "keep.d.ts still discovered");
+    assert.equal(findPair(withIgnore.pairs, "skip.d.ts"), undefined, "vendor/skip.d.ts ignored");
+  });
 });

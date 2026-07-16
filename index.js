@@ -16,6 +16,10 @@ and reports aggregated coverage.
 
 Options:
   --min <percent>   Minimum overall coverage required to pass (default: 100)
+  --augmentation    Also count declarations added via \`declare module "..."\`
+                    augmentation blocks (default: off)
+  --ignore <glob>   Skip files matching this glob (repeatable), e.g.
+                    --ignore '**/non-core/blaze/**'
   --json            Emit machine-readable JSON instead of a human report
   --verbose         Show all unrecognized assertions / extra diagnostics
   -h, --help        Show this message
@@ -43,6 +47,8 @@ async function main() {
       allowPositionals: true,
       options: {
         min: { type: "string", default: "100" },
+        augmentation: { type: "boolean", default: false },
+        ignore: { type: "string", multiple: true, default: [] },
         json: { type: "boolean", default: false },
         verbose: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
@@ -79,7 +85,10 @@ async function main() {
   }
 
   // Walk `root`, pair each *.test-d.ts with its sibling *.d.ts, evaluate coverage.
-  const { pairs, orphans } = evaluateTypes(root);
+  const { pairs, orphans } = evaluateTypes(root, {
+    includeAugmentation: values.augmentation,
+    ignore: values.ignore,
+  });
 
   if (values.json) {
     const { totalCovered, totalDecls, percent } = aggregateTotals(pairs);
