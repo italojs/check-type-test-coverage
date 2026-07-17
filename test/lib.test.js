@@ -116,6 +116,21 @@ describe("evaluateTypes", () => {
     assert.equal(findPair(withIgnore.pairs, "skip.d.ts"), undefined, "vendor/skip.d.ts ignored");
   });
 
+  test("--namespace-members counts unexported members, skipping _internal", () => {
+    const dir = path.join(FIXTURES, "namespace-members");
+
+    // Off: only the namespace + its explicitly-exported member.
+    const without = evaluateTypes(dir);
+    assert.equal(findPair(without.pairs, "ns.d.ts").result.total, 2);
+
+    // On: unexported `hidden` and `value` are counted too; `_internal` skipped.
+    const on = evaluateTypes(dir, { countNamespaceMembers: true });
+    const r = findPair(on.pairs, "ns.d.ts").result;
+    assert.equal(r.total, 4);
+    const names = [...r.covered, ...r.uncovered].map((d) => d.name).sort();
+    assert.deepEqual(names, ["NS", "exported", "hidden", "value"]);
+  });
+
   test("--tsconfig applies paths so aliased imports resolve", () => {
     const dir = path.join(FIXTURES, "tsconfig-paths");
 

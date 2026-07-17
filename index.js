@@ -22,6 +22,10 @@ Options:
                     --ignore '**/non-core/blaze/**'
   --tsconfig <path> Use this tsconfig's baseUrl/paths for module resolution
                     (needed to match augmentation across path-aliased modules)
+  --namespace-members
+                    Also count members inside an exported namespace that lack
+                    an explicit \`export\` (they're still accessible API).
+                    Skips \`_\`-prefixed internal names. Default: off.
   --json            Emit machine-readable JSON instead of a human report
   --verbose         Show all unrecognized assertions / extra diagnostics
   -h, --help        Show this message
@@ -58,6 +62,7 @@ async function main() {
       options: {
         min: { type: "string", default: "100" },
         augmentation: { type: "boolean", default: false },
+        "namespace-members": { type: "boolean", default: false },
         ignore: { type: "string", multiple: true, default: [] },
         tsconfig: { type: "string" },
         json: { type: "boolean", default: false },
@@ -100,6 +105,7 @@ async function main() {
     includeAugmentation: values.augmentation,
     ignore: values.ignore,
     tsconfig: values.tsconfig,
+    countNamespaceMembers: values["namespace-members"],
   });
 
   if (values.json) {

@@ -23,7 +23,7 @@ function resolveAlias(checker, symbol) {
   return sym;
 }
 
-export function collectDeclarations(sourceFile, checker, includeAugmentation = false) {
+export function collectDeclarations(sourceFile, checker, includeAugmentation = false, countNamespaceMembers = false) {
   const out = new Map();
 
   const add = (sym, nameText, kind, lineNode) => {
@@ -65,7 +65,7 @@ export function collectDeclarations(sourceFile, checker, includeAugmentation = f
     }
   };
 
-  const processStatements = (statements) => {
+  const processStatements = (statements, insideNamespace = false) => {
     for (const stmt of statements) {
       // Module augmentation: `declare module "pkg" { ... }`. The block itself
       // carries no `export` modifier, but the members it adds ARE public
@@ -81,33 +81,52 @@ export function collectDeclarations(sourceFile, checker, includeAugmentation = f
         collectAugmented(stmt.body.statements);
         continue;
       }
+
       if (ts.isExportDeclaration(stmt)) {
         if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
           for (const el of stmt.exportClause.elements) {
             add(checker.getSymbolAtLocation(el.name), el.name.getText(sourceFile), "re-export", el);
           }
         }
-      } else if (ts.isExportAssignment(stmt)) {
+        continue;
+      }
+      if (ts.isExportAssignment(stmt)) {
         add(checker.getSymbolAtLocation(stmt.expression), stmt.expression.getText(sourceFile), "default", stmt);
-      } else if ((ts.getCombinedModifierFlags(stmt) & ts.ModifierFlags.Export) !== 0) {
-        if (ts.isVariableStatement(stmt)) {
-          for (const decl of stmt.declarationList.declarations) {
-            if (ts.isIdentifier(decl.name)) {
-              add(checker.getSymbolAtLocation(decl.name), decl.name.getText(sourceFile), "const", stmt);
-            }
-          }
-        } else {
-          const kind = NAMED_DECLARATION_KINDS[stmt.kind];
-          if (kind && stmt.name && ts.isIdentifier(stmt.name)) {
-            add(checker.getSymbolAtLocation(stmt.name), stmt.name.getText(sourceFile), kind, stmt);
-          }
-          if (stmt.kind === ts.SyntaxKind.ModuleDeclaration && stmt.body) {
-            if (stmt.body.statements) {
-              processStatements(stmt.body.statements);
-            } else if (stmt.body.kind === ts.SyntaxKind.ModuleDeclaration) {
-              processStatements([stmt.body]);
-            }
-          }
+        continue;
+      }
+
+      const isExported = (ts.getCombinedModifierFlags(stmt) & ts.ModifierFlags.Export) !== 0;
+      // Inside a namespace, members are accessible even without `export`
+      // (in a .d.ts they're implicitly visible), so — when opted in — count
+      // them too: they're real API. `_`-prefixed names are treated as internal
+      // and skipped.
+      const asNamespaceMember = countNamespaceMembers && insideNamespace && !isExported;
+      if (!isExported && !asNamespaceMember) continue;
+
+      if (ts.isVariableStatement(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          if (!ts.isIdentifier(decl.name)) continue;
+          const nm = decl.name.getText(sourceFile);
+          if (asNamespaceMember && nm.startsWith("_")) continue;
+          add(checker.getSymbolAtLocation(decl.name), nm, "const", stmt);
+        }
+        continue;
+      }
+
+      const kind = NAMED_DECLARATION_KINDS[stmt.kind];
+      if (kind && stmt.name && ts.isIdentifier(stmt.name)) {
+        const nm = stmt.name.getText(sourceFile);
+        if (!(asNamespaceMember && nm.startsWith("_"))) {
+          add(checker.getSymbolAtLocation(stmt.name), nm, kind, stmt);
+        }
+      }
+      // Descend into a namespace body. Members inside are marked so the
+      // `--namespace-members` counting applies to them.
+      if (stmt.kind === ts.SyntaxKind.ModuleDeclaration && stmt.body) {
+        if (stmt.body.statements) {
+          processStatements(stmt.body.statements, true);
+        } else if (stmt.body.kind === ts.SyntaxKind.ModuleDeclaration) {
+          processStatements([stmt.body], true);
         }
       }
     }

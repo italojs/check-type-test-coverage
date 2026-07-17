@@ -1,6 +1,6 @@
 {
   "name": "check-type-test-coverage",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "type": "module",
   "description": "Report which exported .d.ts declarations are covered by a sibling *.test-d.ts type test.",
   "keywords": [

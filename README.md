@@ -34,6 +34,7 @@ check-type-test-coverage <dir> [options]
 | `--augmentation` | `false` | Also count declarations added via `declare module "..."` augmentation blocks. Off by default, so a package whose only surface is augmentation is not silently reported as 100%. |
 | `--ignore <glob>`| —       | Skip files matching this glob. Repeatable, e.g. `--ignore '**/vendor/**' --ignore '**/*.gen.d.ts'`. |
 | `--tsconfig <p>` | —       | Use this tsconfig's `baseUrl`/`paths` for module resolution. Needed to match `--augmentation` across path-aliased modules (e.g. `import { X } from "pkg/x"`). |
+| `--namespace-members` | `false` | Also count members declared inside an exported `namespace` that lack an explicit `export` — in a `.d.ts` they're still accessible API. Skips `_`-prefixed internal names. Without this, a namespace counts as one declaration regardless of how many functions it hides. |
 | `--json`         | `false` | Emit machine-readable JSON instead of the human-readable report.          |
 | `--verbose`      | `false` | Show all unrecognized assertions and extra diagnostics.                   |
 | `-h, --help`     | —       | Show usage.                                                               |
